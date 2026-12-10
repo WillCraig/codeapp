@@ -326,6 +326,28 @@ class MainApp: ObservableObject {
         }
     }
 
+    @MainActor
+    func currentContent(of editor: TextEditorInstance) async -> String {
+        guard editor.contentIsStale else {
+            return editor.content
+        }
+        let versionIdAtFetch = editor.currentVersionId
+        if let text = await monacoInstance.getValueForModel(url: editor.url.absoluteString) {
+            editor.content = text
+            if editor.currentVersionId == versionIdAtFetch {
+                editor.contentIsStale = false
+            }
+        }
+        return editor.content
+    }
+
+    @MainActor
+    func flushStaleContent() async {
+        for textEditor in textEditors where textEditor.contentIsStale {
+            _ = await currentContent(of: textEditor)
+        }
+    }
+
     private func configureOpenEditorForTerminals() {
         for terminal in terminalManager.terminals where terminal.openEditor == nil {
             terminal.openEditor = { [weak self] url in
@@ -359,16 +381,18 @@ class MainApp: ObservableObject {
         }
         if let diffEditor = activeTextEditor as? DiffTextEditorInstnace {
             let diffURL = URL(string: "git://" + diffEditor.url.path)!
+            let modifiedContent = await currentContent(of: diffEditor)
             await monacoInstance.switchToDiffMode(
-                originalContent: diffEditor.compareWith, modifiedContent: diffEditor.content,
+                originalContent: diffEditor.compareWith, modifiedContent: modifiedContent,
                 originalUrl: diffURL.absoluteString, modifiedUrl: diffEditor.url.absoluteString)
         } else {
             Task {
                 if await monacoInstance.isEditorInDiffMode() {
                     await monacoInstance.switchToNormalMode()
                 }
+                let content = await currentContent(of: activeTextEditor)
                 await monacoInstance.createNewModel(
-                    url: activeTextEditor.url.absoluteString, value: activeTextEditor.content)
+                    url: activeTextEditor.url.absoluteString, value: content)
             }
         }
 
@@ -708,6 +732,7 @@ class MainApp: ObservableObject {
                 if let string = String(data: data, encoding: encoding) {
                     activeTextEditor.encoding = encoding
                     activeTextEditor.content = string
+                    activeTextEditor.contentIsStale = false
                     Task {
                         await self.monacoInstance.setValueForModel(
                             url: activeTextEditor.url.absoluteString, value: string)
@@ -731,7 +756,9 @@ class MainApp: ObservableObject {
             }
         }
 
-        guard let data = editor.content.data(using: editor.encoding)
+        let versionIdAtFetch = editor.currentVersionId
+        let content = await currentContent(of: editor)
+        guard let data = content.data(using: editor.encoding)
         else {
             throw AppError.encodingFailed
         }
@@ -748,7 +775,7 @@ class MainApp: ObservableObject {
             let updatedModificationDate = updatedAttributes?[.modificationDate] as? Date
             await MainActor.run {
                 editor.lastSavedDate = updatedModificationDate
-                editor.lastSavedVersionId = editor.currentVersionId
+                editor.lastSavedVersionId = versionIdAtFetch
                 editor.isDeleted = false
                 editor.isSaving = false
             }
@@ -784,8 +811,9 @@ class MainApp: ObservableObject {
                 level: .error,
                 primary: {
                     Task {
+                        let content = await self.currentContent(of: activeTextEditor)
                         try await self.compareWithContent(
-                            url: activeTextEditor.url, content: activeTextEditor.content)
+                            url: activeTextEditor.url, content: content)
                     }
                 },
                 primaryTitle: "common.compare",
@@ -1241,8 +1269,9 @@ extension MainApp: EditorImplementationDelegate {
     func didFinishInitialising() {
         Task { @MainActor in
             for textEditor in self.textEditors {
+                let content = await currentContent(of: textEditor)
                 await monacoInstance.createNewModel(
-                    url: textEditor.url.absoluteString, value: textEditor.content)
+                    url: textEditor.url.absoluteString, value: content)
             }
             if let activeURL = activeTextEditor?.url {
                 await monacoInstance.setModel(url: activeURL.absoluteString)
@@ -1283,11 +1312,16 @@ extension MainApp: EditorImplementationDelegate {
     }
 
     func editorImplementation(
-        contentDidChangeForModelURL url: String, content: String, versionID: Int
+        contentDidChangeForModelURL url: String, content: String?, versionID: Int
     ) {
         // TODO: This can be made more robust
         activeTextEditor?.currentVersionId = versionID
-        activeTextEditor?.content = content
+        if let content {
+            activeTextEditor?.content = content
+            activeTextEditor?.contentIsStale = false
+        } else {
+            activeTextEditor?.contentIsStale = true
+        }
     }
 
     func editorImplementation(cursorPositionDidChange line: Int, column: Int) {

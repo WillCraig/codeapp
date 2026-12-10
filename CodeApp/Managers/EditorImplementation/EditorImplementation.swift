@@ -80,7 +80,7 @@ protocol EditorImplementationDelegate: AnyObject {
     func editorImplementation(requestTextForDiffForModelURL url: String, ignoreCache: Bool)
         async -> String?
     func editorImplementation(
-        contentDidChangeForModelURL url: String, content: String, versionID: Int)
+        contentDidChangeForModelURL url: String, content: String?, versionID: Int)
     func editorImplementation(cursorPositionDidChange line: Int, column: Int)
     func editorImplementation(onOpenURL url: String)
     func editorImplementation(languageServerDidDisconnect languageIdentifier: String)
@@ -108,6 +108,7 @@ protocol EditorImplementation: AnyObject {
     func createNewModel(url: String, value: String) async
     func renameModel(oldURL: String, updatedURL: String) async
     func setValueForModel(url: String, value: String) async
+    func getValueForModel(url: String) async -> String?
     func removeAllModels() async
 
     // State Restoration

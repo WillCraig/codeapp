@@ -229,7 +229,10 @@ private struct MainView: View {
             App.updateView()
         }
         .onChange(of: runeStoneEditorEnabled) { _ in
-            App.setUpEditorInstance()
+            Task { @MainActor in
+                await App.flushStaleContent()
+                App.setUpEditorInstance()
+            }
         }
         .onChange(of: terminalOptions) { newValue in
             App.terminalManager.applyOptionsToAll(newValue.value)

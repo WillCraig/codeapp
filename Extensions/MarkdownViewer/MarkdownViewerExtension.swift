@@ -44,28 +44,30 @@ class MarkdownViewerExtension: CodeAppExtension {
             extenionID: "MARKDOWN",
             icon: "newspaper",
             onClick: {
-                guard let content = app.activeTextEditor?.content,
-                    let url = app.activeTextEditor?.url
-                else {
-                    return
-                }
-                let instance = MarkdownEditorInstance(
-                    url: url,
-                    content: content, title: "Preview: " + url.lastPathComponent)
-                instance.fileWatch?.folderDidChange = { _ in
-                    Task {
-                        let contentData = try await app.workSpaceStorage.contents(at: url)
-                        if let content = String(data: contentData, encoding: .utf8) {
-                            await MainActor.run {
-                                instance.load(content: content)
+                Task { @MainActor in
+                    guard let textEditor = app.activeTextEditor else {
+                        return
+                    }
+                    let content = await app.currentContent(of: textEditor)
+                    let url = textEditor.url
+                    let instance = MarkdownEditorInstance(
+                        url: url,
+                        content: content, title: "Preview: " + url.lastPathComponent)
+                    instance.fileWatch?.folderDidChange = { _ in
+                        Task {
+                            let contentData = try await app.workSpaceStorage.contents(at: url)
+                            if let content = String(data: contentData, encoding: .utf8) {
+                                await MainActor.run {
+                                    instance.load(content: content)
+                                }
                             }
                         }
                     }
-                }
-                instance.fileWatch?.startMonitoring()
+                    instance.fileWatch?.startMonitoring()
 
-                DispatchQueue.main.async {
-                    app.appendAndFocusNewEditor(editor: instance, alwaysInNewTab: true)
+                    DispatchQueue.main.async {
+                        app.appendAndFocusNewEditor(editor: instance, alwaysInNewTab: true)
+                    }
                 }
             },
             shouldDisplay: { app in

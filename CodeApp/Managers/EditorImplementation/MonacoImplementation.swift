@@ -267,7 +267,7 @@ extension MonacoImplementation: WKScriptMessageHandler {
             delegate?.editorImplementation(cursorPositionDidChange: lineNumber, column: column)
         case "Content changed":
             let version = result["VersionID"] as! Int
-            let content = result["currentContent"] as! String
+            let content = result["currentContent"] as? String
             let modelUri = result["URI"] as! String
             delegate?.editorImplementation(
                 contentDidChangeForModelURL: modelUri, content: content, versionID: version)
@@ -358,6 +358,15 @@ extension MonacoImplementation: EditorImplementation {
         _ = try? await monacoWebView.evaluateJavaScriptAsync(
             "setValueForModel('\(encodedUrl)', '\(encodedContent)')"
         )
+    }
+
+    func getValueForModel(url: String) async -> String? {
+        guard let encodedUrl = url.base64Encoded() else {
+            return nil
+        }
+        return
+            (try? await monacoWebView.evaluateJavaScriptAsync(
+                "window.getValueForModel('\(encodedUrl)')")) as? String
     }
 
     func removeAllModels() async {

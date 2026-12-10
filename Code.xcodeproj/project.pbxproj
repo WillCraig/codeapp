@@ -917,6 +917,8 @@
 		FFD081B92925F8FB001D9373 /* TextEditorWithPlaceholder.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFD081B72925F8FB001D9373 /* TextEditorWithPlaceholder.swift */; };
 		FFD081BB29260B00001D9373 /* Libgit2Error.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFD081BA29260B00001D9373 /* Libgit2Error.swift */; };
 		FFD081BC29260B00001D9373 /* Libgit2Error.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFD081BA29260B00001D9373 /* Libgit2Error.swift */; };
+		9FE3E2A2298A14BC00F63DA2 /* EditorContentSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FE3E2A1298A14BC00F63DA1 /* EditorContentSyncTests.swift */; };
+		9FE3E2A4298A14BC00F63DA4 /* KeystrokePerformanceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FE3E2A3298A14BC00F63DA3 /* KeystrokePerformanceTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -2037,6 +2039,8 @@
 		9FE3E294298A14BC00F63DD0 /* CodeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeUITests.swift; sourceTree = "<group>"; };
 		FFD081B72925F8FB001D9373 /* TextEditorWithPlaceholder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextEditorWithPlaceholder.swift; sourceTree = "<group>"; };
 		FFD081BA29260B00001D9373 /* Libgit2Error.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Libgit2Error.swift; sourceTree = "<group>"; };
+		9FE3E2A1298A14BC00F63DA1 /* EditorContentSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditorContentSyncTests.swift; sourceTree = "<group>"; };
+		9FE3E2A3298A14BC00F63DA3 /* KeystrokePerformanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeystrokePerformanceTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -3238,6 +3242,8 @@
 			isa = PBXGroup;
 			children = (
 				9FE3E294298A14BC00F63DD0 /* CodeUITests.swift */,
+				9FE3E2A3298A14BC00F63DA3 /* KeystrokePerformanceTests.swift */,
+				9FE3E2A1298A14BC00F63DA1 /* EditorContentSyncTests.swift */,
 			);
 			path = CodeUITests;
 			sourceTree = "<group>";
@@ -3983,6 +3989,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				9FE3E295298A14BC00F63DD0 /* CodeUITests.swift in Sources */,
+				9FE3E2A4298A14BC00F63DA4 /* KeystrokePerformanceTests.swift in Sources */,
+				9FE3E2A2298A14BC00F63DA2 /* EditorContentSyncTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
