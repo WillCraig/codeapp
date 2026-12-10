@@ -1256,6 +1256,9 @@ extension MainApp: EditorImplementationDelegate {
 
             self.stateManager.isMonacoEditorInitialized = true
             await loadURLQueue()
+            #if DEBUG
+            self.runKeystrokeBenchmarkIfRequested()
+            #endif
         }
     }
 

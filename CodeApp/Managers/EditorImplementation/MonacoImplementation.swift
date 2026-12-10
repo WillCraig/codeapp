@@ -228,6 +228,22 @@ extension MonacoImplementation: WKScriptMessageHandler {
     func userContentController(
         _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
     ) {
+        #if DEBUG
+        let benchStartTime = DispatchTime.now().uptimeNanoseconds
+        defer {
+            guard let result = message.body as? [String: AnyObject],
+                (result["Event"] as? String) == "Content changed",
+                let sentAt = (result["sentAt"] as? Double)
+                    ?? (result["sentAt"] as? NSNumber)?.doubleValue
+            else {
+                return
+            }
+            let handlerMs =
+                Double(DispatchTime.now().uptimeNanoseconds - benchStartTime) / 1_000_000.0
+            let endToEndMs = Date().timeIntervalSince1970 * 1000 - sentAt
+            KeystrokeBenchStats.shared.record(handlerMs: handlerMs, endToEndMs: endToEndMs)
+        }
+        #endif
         guard let result = message.body as? [String: AnyObject],
             let event = result["Event"] as? String
         else {
@@ -292,6 +308,14 @@ extension MonacoImplementation: WKScriptMessageHandler {
         }
     }
 }
+
+#if DEBUG
+extension MonacoImplementation {
+    func benchEvaluateJavaScript(_ js: String) async -> Any? {
+        return (try? await monacoWebView.evaluateJavaScriptAsync(js)) ?? nil
+    }
+}
+#endif
 
 extension MonacoImplementation: EditorImplementation {
     var view: UIView {
