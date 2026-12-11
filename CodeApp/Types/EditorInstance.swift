@@ -79,6 +79,9 @@ class TextEditorInstance: EditorInstanceWithURL {
     @Published var currentVersionId = 1
 
     var content: String
+    // true when the editor implementation holds newer text than self.content; use
+    // MainApp.currentContent(of:) to read the text
+    var contentIsStale = false
     var encoding: String.Encoding = .utf8
     var isDeleted = false
     var lastSavedDate: Date? = nil

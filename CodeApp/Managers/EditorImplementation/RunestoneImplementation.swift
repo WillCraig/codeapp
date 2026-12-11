@@ -327,8 +327,13 @@ class RunestoneImplementation: NSObject {
     }
     private var states: [String: URLTextState] = [:]
     private var currentURL: String? = nil
+    private var savedText: [String: String] = [:]
 
     @MainActor func setState(state: URLTextState) {
+        // Preserve the text of the model being left before its view state is replaced.
+        if let currentURL, currentURL != state.url {
+            savedText[currentURL] = textView.text
+        }
         states[state.url] = state
         currentURL = state.url
         self.textView.setState(state.state)
@@ -408,6 +413,11 @@ extension RunestoneImplementation: EditorImplementation {
 
     func setModelToEmpty() async {
         await MainActor.run {
+            // Preserve the text of the model being left before the view is emptied.
+            if let currentURL = self.currentURL {
+                self.savedText[currentURL] = self.textView.text
+            }
+            self.currentURL = nil
             self.textView.text = ""
         }
     }
@@ -488,6 +498,7 @@ extension RunestoneImplementation: EditorImplementation {
     }
 
     func createNewModel(url: String, value: String) async {
+        savedText[url] = value
         if await Task(operation: { @MainActor in
             if let currentState = states[url] {
                 self.setState(state: currentState)
@@ -524,14 +535,22 @@ extension RunestoneImplementation: EditorImplementation {
     }
 
     func renameModel(oldURL: String, updatedURL: String) async {
-        guard let state = states[oldURL] else { return }
+        guard var state = states[oldURL] else { return }
+        state.url = updatedURL
         states.removeValue(forKey: oldURL)
         states[updatedURL] = state
+        if let saved = savedText.removeValue(forKey: oldURL) {
+            savedText[updatedURL] = saved
+        }
+        if currentURL == oldURL {
+            currentURL = updatedURL
+        }
     }
 
     func setValueForModel(url: String, value: String) async {
         let currentState = states[currentURL ?? ""]
         guard let originalState = states[url] else { return }
+        savedText[url] = value
         Task { @MainActor in
             self.setState(state: originalState)
             self.textView.text = value
@@ -542,8 +561,19 @@ extension RunestoneImplementation: EditorImplementation {
         }
     }
 
+    func getValueForModel(url: String) async -> String? {
+        return await MainActor.run {
+            if url == self.currentURL {
+                return self.textView.text
+            }
+            return self.savedText[url]
+        }
+    }
+
     func removeAllModels() async {
         states.removeAll()
+        savedText.removeAll()
+        currentURL = nil
     }
 
     func getViewState() async -> String {
@@ -700,7 +730,7 @@ extension RunestoneImplementation: TextViewDelegate {
         states[currentURL] = updatedState
 
         delegate.editorImplementation(
-            contentDidChangeForModelURL: currentURL, content: textView.text,
+            contentDidChangeForModelURL: currentURL, content: nil,
             versionID: updatedState.version)
     }
 

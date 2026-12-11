@@ -40,8 +40,9 @@ class RemoteExecutionExtension: CodeAppExtension {
                 Task {
                     await app.saveCurrentFile()
 
+                    let content = await app.currentContent(of: textEditor)
                     self.storage.runCode(
-                        directoryURL: textEditor.url, source: textEditor.content,
+                        directoryURL: textEditor.url, source: content,
                         language: languageCode
                     )
                 }

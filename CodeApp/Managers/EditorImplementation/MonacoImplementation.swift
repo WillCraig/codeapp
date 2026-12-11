@@ -87,6 +87,12 @@ class MonacoImplementation: NSObject {
         await monacoWebView.removeUIDropInteraction()
         await configureCustomOptions()
         await configureTheme()
+        #if DEBUG
+            // Re-apply the live typing test settings (persisted in
+            // UserDefaults) every time the editor (re)initialises, so a
+            // legacy/overlay choice survives launches and reloads.
+            await applyDebugLiveTypingSettings()
+        #endif
 
         // Built-in Node.js types
         await injectTypes(
@@ -228,6 +234,21 @@ extension MonacoImplementation: WKScriptMessageHandler {
     func userContentController(
         _ userContentController: WKUserContentController, didReceive message: WKScriptMessage
     ) {
+        #if DEBUG
+            let benchStartTime = DispatchTime.now().uptimeNanoseconds
+            defer {
+                if let result = message.body as? [String: AnyObject],
+                    (result["Event"] as? String) == "Content changed",
+                    let sentAt = (result["sentAt"] as? Double)
+                        ?? (result["sentAt"] as? NSNumber)?.doubleValue
+                {
+                    let handlerMs =
+                        Double(DispatchTime.now().uptimeNanoseconds - benchStartTime) / 1_000_000.0
+                    let endToEndMs = Date().timeIntervalSince1970 * 1000 - sentAt
+                    KeystrokeBenchStats.shared.record(handlerMs: handlerMs, endToEndMs: endToEndMs)
+                }
+            }
+        #endif
         guard let result = message.body as? [String: AnyObject],
             let event = result["Event"] as? String
         else {
@@ -252,7 +273,7 @@ extension MonacoImplementation: WKScriptMessageHandler {
             delegate?.editorImplementation(cursorPositionDidChange: lineNumber, column: column)
         case "Content changed":
             let version = result["VersionID"] as! Int
-            let content = result["currentContent"] as! String
+            let content = result["currentContent"] as? String
             let modelUri = result["URI"] as! String
             delegate?.editorImplementation(
                 contentDidChangeForModelURL: modelUri, content: content, versionID: version)
@@ -292,6 +313,30 @@ extension MonacoImplementation: WKScriptMessageHandler {
         }
     }
 }
+
+#if DEBUG
+    extension MonacoImplementation {
+        func benchEvaluateJavaScript(_ js: String) async -> Any? {
+            return (try? await monacoWebView.evaluateJavaScriptAsync(js)) ?? nil
+        }
+
+        /// Applies the persisted live-typing settings to the JS side:
+        /// sync mode (`window.setCodeAppSyncMode`) and the live-stats
+        /// flag (`window.setCodeAppLiveStatsEnabled`). Missing/newer JS
+        /// bundles simply make these calls no-ops.
+        func applyDebugLiveTypingSettings() async {
+            let mode =
+                UserDefaults.standard.string(forKey: "codeapp.debug.syncMode") == "legacy"
+                ? "legacy" : "incremental"
+            let liveEnabled = UserDefaults.standard.bool(forKey: "codeapp.debug.liveReadout")
+            _ = await benchEvaluateJavaScript(
+                "window.setCodeAppSyncMode && window.setCodeAppSyncMode('\(mode)')")
+            _ = await benchEvaluateJavaScript(
+                "window.setCodeAppLiveStatsEnabled && window.setCodeAppLiveStatsEnabled(\(liveEnabled))"
+            )
+        }
+    }
+#endif
 
 extension MonacoImplementation: EditorImplementation {
     var view: UIView {
@@ -335,6 +380,15 @@ extension MonacoImplementation: EditorImplementation {
         _ = try? await monacoWebView.evaluateJavaScriptAsync(
             "setValueForModel('\(encodedUrl)', '\(encodedContent)')"
         )
+    }
+
+    func getValueForModel(url: String) async -> String? {
+        guard let encodedUrl = url.base64Encoded() else {
+            return nil
+        }
+        return
+            (try? await monacoWebView.evaluateJavaScriptAsync(
+                "window.getValueForModel('\(encodedUrl)')")) as? String
     }
 
     func removeAllModels() async {
