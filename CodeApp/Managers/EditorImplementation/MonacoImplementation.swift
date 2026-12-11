@@ -87,6 +87,12 @@ class MonacoImplementation: NSObject {
         await monacoWebView.removeUIDropInteraction()
         await configureCustomOptions()
         await configureTheme()
+        #if DEBUG
+            // Re-apply the live typing test settings (persisted in
+            // UserDefaults) every time the editor (re)initialises, so a
+            // legacy/overlay choice survives launches and reloads.
+            await applyDebugLiveTypingSettings()
+        #endif
 
         // Built-in Node.js types
         await injectTypes(
@@ -312,6 +318,22 @@ extension MonacoImplementation: WKScriptMessageHandler {
     extension MonacoImplementation {
         func benchEvaluateJavaScript(_ js: String) async -> Any? {
             return (try? await monacoWebView.evaluateJavaScriptAsync(js)) ?? nil
+        }
+
+        /// Applies the persisted live-typing settings to the JS side:
+        /// sync mode (`window.setCodeAppSyncMode`) and the live-stats
+        /// flag (`window.setCodeAppLiveStatsEnabled`). Missing/newer JS
+        /// bundles simply make these calls no-ops.
+        func applyDebugLiveTypingSettings() async {
+            let mode =
+                UserDefaults.standard.string(forKey: "codeapp.debug.syncMode") == "legacy"
+                ? "legacy" : "incremental"
+            let liveEnabled = UserDefaults.standard.bool(forKey: "codeapp.debug.liveReadout")
+            _ = await benchEvaluateJavaScript(
+                "window.setCodeAppSyncMode && window.setCodeAppSyncMode('\(mode)')")
+            _ = await benchEvaluateJavaScript(
+                "window.setCodeAppLiveStatsEnabled && window.setCodeAppLiveStatsEnabled(\(liveEnabled))"
+            )
         }
     }
 #endif

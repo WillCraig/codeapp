@@ -20,6 +20,7 @@ struct EditorView: View {
     @AppStorage("editorLightTheme") var editorLightTheme: String = "Default"
     @AppStorage("editorDarkTheme") var editorDarkTheme: String = "Default"
     @AppStorage("editorFontSize") var editorTextSize: Int = 14
+    @AppStorage("codeapp.debug.liveReadout") var liveReadoutEnabled: Bool = false
     @SceneStorage("sidebar.visible") var isSideBarVisible: Bool = DefaultUIState.SIDEBAR_VISIBLE
 
     @State var targeted: Bool = false
@@ -110,6 +111,21 @@ struct EditorView: View {
                         }.foregroundColor(.clear).font(.system(size: 1))
 
                         editor.view
+
+                        #if DEBUG
+                            if liveReadoutEnabled {
+                                VStack {
+                                    HStack {
+                                        Spacer()
+                                        LiveTypingReadoutView()
+                                    }
+                                    Spacer()
+                                }
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .padding(8)
+                                .allowsHitTesting(false)
+                            }
+                        #endif
                     }
                 } else {
                     DescriptionText("You don't have any open editor.")
