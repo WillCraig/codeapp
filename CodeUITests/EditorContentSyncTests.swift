@@ -48,6 +48,34 @@ final class EditorContentSyncTests: XCTestCase {
     }
 
     @MainActor
+    func testLegacyMessageCarriesContentAndIncrementalMessageDoesNot() {
+        // Swift-side contract for the live sync-mode toggle: a legacy
+        // message carries the full text (non-nil content, editor fresh),
+        // an incremental message carries none (nil content, editor stale).
+        // The JS side of the toggle is covered by
+        // KeystrokePerformanceTests.testLiveSyncModeToggle*.
+        let app = MainApp()
+        let stub = StubEditorImplementation()
+        app.monacoInstance = stub
+
+        let url = URL(fileURLWithPath: "/tmp/a.txt")
+        let editor = TextEditorInstance(editor: stub, url: url, content: "old")
+        app.appendAndFocusNewEditor(editor: editor)
+
+        app.editorImplementation(
+            contentDidChangeForModelURL: url.absoluteString, content: "full text", versionID: 2)
+        XCTAssertFalse(editor.contentIsStale)
+        XCTAssertEqual(editor.content, "full text")
+        XCTAssertEqual(editor.currentVersionId, 2)
+
+        app.editorImplementation(
+            contentDidChangeForModelURL: url.absoluteString, content: nil, versionID: 3)
+        XCTAssertTrue(editor.contentIsStale)
+        XCTAssertEqual(editor.content, "full text")
+        XCTAssertEqual(editor.currentVersionId, 3)
+    }
+
+    @MainActor
     func testCurrentContentFetchesLazilyAndClearsStaleFlag() async {
         let app = MainApp()
         let stub = StubEditorImplementation()

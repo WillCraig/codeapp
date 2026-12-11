@@ -138,6 +138,55 @@ final class KeystrokePerformanceTests: XCTestCase {
         try runSaveFetchTest(characters: 5_000_000)
     }
 
+    /// Live typing test toggle: `window.setCodeAppSyncMode("legacy")`
+    /// must make real content-change messages carry the full text (as
+    /// the old protocol did), and switching back to "incremental" must
+    /// make them carry no text at all. This exercises the actual
+    /// listener path, not the benchmark hook.
+    @MainActor
+    func testLiveSyncModeToggleLegacyCarriesContentIncrementalDoesNot() throws {
+        _ = try prepareDocument(characters: 100_000)
+        guard let delegate, let webView else {
+            XCTFail("Missing editor delegate or WebView")
+            return
+        }
+        guard evaluateLiveSyncModeToggleAvailable() else {
+            throw XCTSkip(
+                "bundle has no live sync-mode toggle; rebuild codeapp-monaco from "
+                    + "perf/incremental-edits")
+        }
+        // Live stats on so JS stamps sentAt and the Swift handler records
+        // samples (waitForContentChanges waits on those too).
+        setLiveSyncModeInJS("incremental")
+        _ = evaluateJS("window.setCodeAppLiveStatsEnabled(true)")
+        defer {
+            _ = evaluateJS("window.setCodeAppLiveStatsEnabled(false)")
+            setLiveSyncModeInJS("incremental")
+        }
+
+        delegate.reset()
+        setLiveSyncModeInJS("legacy")
+        XCTAssertEqual(evaluateJS("window.__codeAppSyncMode") as? String, "legacy")
+        XCTAssertTrue(
+            (evaluateJS("window.__codeAppLiveStatsSnapshot()") as? String)?
+                .contains("\"mode\":\"legacy\"") ?? false)
+        typeCharactersInJS(3)
+        waitForContentChanges(expected: 3, delegate: delegate)
+        XCTAssertEqual(delegate.nonNilContentCount, 3)
+        XCTAssertEqual(delegate.nilContentCount, 0)
+
+        delegate.reset()
+        setLiveSyncModeInJS("incremental")
+        XCTAssertEqual(evaluateJS("window.__codeAppSyncMode") as? String, "incremental")
+        XCTAssertTrue(
+            (evaluateJS("window.__codeAppLiveStatsSnapshot()") as? String)?
+                .contains("\"mode\":\"incremental\"") ?? false)
+        typeCharactersInJS(3)
+        waitForContentChanges(expected: 3, delegate: delegate)
+        XCTAssertEqual(delegate.nilContentCount, 3)
+        XCTAssertEqual(delegate.nonNilContentCount, 0)
+    }
+
     // MARK: - Benchmark plumbing
 
     private func makeMeasureOptions() -> XCTMeasureOptions {
@@ -230,6 +279,87 @@ final class KeystrokePerformanceTests: XCTestCase {
             throw XCTSkip(
                 "bundle has no benchmark harness; rebuild codeapp-monaco from "
                     + "perf/incremental-edits")
+        }
+    }
+
+    /// Evaluates a JS expression expected to complete quickly and
+    /// returns its result. Must be called on the main actor.
+    @MainActor
+    private func evaluateJS(_ script: String) -> Any? {
+        guard let webView else { return nil }
+        let box = AsyncResultBox<Any>()
+        _ = runAndWait {
+            do {
+                box.value = try await webView.evaluateJavaScriptAsync(script)
+            } catch {
+                box.error = error
+            }
+        }
+        if let error = box.error {
+            XCTFail("JavaScript failed: \(error) (\(script))")
+        }
+        return box.value
+    }
+
+    @MainActor
+    private func evaluateLiveSyncModeToggleAvailable() -> Bool {
+        guard let webView else { return false }
+        let box = AsyncResultBox<Any>()
+        let checked = runAndWait {
+            do {
+                box.value = try await webView.evaluateJavaScriptAsync(
+                    "typeof window.setCodeAppSyncMode + '/' + "
+                        + "(window.__codeAppLiveStatsSnapshot ? 'snapshot' : 'none')")
+            } catch {
+                box.error = error
+            }
+        }
+        return checked && (box.value as? String) == "function/snapshot"
+    }
+
+    @MainActor
+    private func setLiveSyncModeInJS(_ mode: String) {
+        _ = evaluateJS("window.setCodeAppSyncMode('\(mode)')")
+    }
+
+    /// Types `count` characters at the middle of the document using the
+    /// editor itself (not the benchmark hook), mirroring the harness in
+    /// `__codeAppRunKeystrokeBenchmark`.
+    @MainActor
+    private func typeCharactersInJS(_ count: Int) {
+        guard let webView else {
+            XCTFail("Monaco WebView is unavailable")
+            return
+        }
+        let box = AsyncResultBox<Any>()
+        let completed = runAndWait {
+            do {
+                box.value = try await webView.callAsyncJavaScript(
+                    """
+                    const ed = window.editor;
+                    if (!ed || !ed.getModel()) throw new Error('no editor');
+                    ed.setPosition({
+                        lineNumber: Math.max(1, Math.floor(ed.getModel().getLineCount() / 2)),
+                        column: 1,
+                    });
+                    ed.focus();
+                    for (let i = 0; i < \(count); i++) {
+                        ed.trigger('liveSyncTest', 'type', { text: 'a' });
+                        await new Promise((resolve) => setTimeout(resolve, 10));
+                    }
+                    return window.__codeAppSyncMode;
+                    """,
+                    arguments: ["count": count],
+                    in: nil,
+                    in: .page)
+            } catch {
+                box.error = error
+            }
+        }
+        if !completed {
+            XCTFail("Typing JavaScript timed out")
+        } else if let error = box.error {
+            XCTFail("Typing JavaScript failed: \(error)")
         }
     }
 
